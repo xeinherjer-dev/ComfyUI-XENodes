@@ -120,7 +120,10 @@ def _can_passthrough_video(
         if getattr(video, "_VideoFromFile__duration", 0) != 0:
             return False, None, None, False, False
 
-    if getattr(video, "_VideoFromFile__crop", None) is not None:
+    if hasattr(video, "get_active_crop_rect"):
+        if video.get_active_crop_rect() is not None:
+            return False, None, None, False, False
+    elif getattr(video, "_VideoFromFile__crop", None) is not None:
         return False, None, None, False, False
 
     source = video.get_stream_source()

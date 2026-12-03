@@ -125,6 +125,88 @@ class TestSaveVideo(unittest.TestCase):
                 )
                 self.assertFalse(can_pass_webm)
 
+    def test_can_passthrough_video_crop_guard(self):
+        class DummyCodec:
+            canonical_name = "h264"
+
+        class DummyStream:
+            codec = DummyCodec()
+
+        class DummyContainer:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            class streams:
+                video = [DummyStream()]
+                audio = []
+
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
+            # 1. get_active_crop_rect() returns non-None -> passthrough disabled
+            class VideoFromFile:
+                def get_active_trim_window(self):
+                    return (0, 0)
+                def get_active_crop_rect(self):
+                    return (0, 0, 128, 128)
+                def get_stream_source(self):
+                    return tmp.name
+
+            with patch("custom_nodes.xenodes.nodes.save_video.av.open", return_value=DummyContainer()):
+                can_pass, _, _, _, _ = _can_passthrough_video(
+                    video=VideoFromFile(),
+                    target_format="mp4",
+                    target_audio_codec="aac",
+                    target_audio_bitrate=None,
+                    loop_count=0,
+                    pingpong=False,
+                )
+                self.assertFalse(can_pass)
+
+            # 2. Legacy VideoFromFile without get_active_crop_rect, using _VideoFromFile__crop -> passthrough disabled
+            class LegacyVideoFromFile:
+                def get_active_trim_window(self):
+                    return (0, 0)
+                def get_stream_source(self):
+                    return tmp.name
+
+            LegacyVideoFromFile.__name__ = "VideoFromFile"
+            legacy_video = LegacyVideoFromFile()
+            setattr(legacy_video, "_VideoFromFile__crop", (0, 0, 128, 128))
+
+            with patch("custom_nodes.xenodes.nodes.save_video.av.open", return_value=DummyContainer()):
+                can_pass_legacy, _, _, _, _ = _can_passthrough_video(
+                    video=legacy_video,
+                    target_format="mp4",
+                    target_audio_codec="aac",
+                    target_audio_bitrate=None,
+                    loop_count=0,
+                    pingpong=False,
+                )
+                self.assertFalse(can_pass_legacy)
+
+            # 3. get_active_crop_rect() returns None with compatible container -> passthrough enabled
+            class UncroppedVideoFromFile:
+                def get_active_trim_window(self):
+                    return (0, 0)
+                def get_active_crop_rect(self):
+                    return None
+                def get_stream_source(self):
+                    return tmp.name
+
+            UncroppedVideoFromFile.__name__ = "VideoFromFile"
+
+            with patch("custom_nodes.xenodes.nodes.save_video.av.open", return_value=DummyContainer()):
+                can_pass_uncropped, _, vcodec, _, _ = _can_passthrough_video(
+                    video=UncroppedVideoFromFile(),
+                    target_format="mp4",
+                    target_audio_codec="aac",
+                    target_audio_bitrate=None,
+                    loop_count=0,
+                    pingpong=False,
+                )
+                self.assertTrue(can_pass_uncropped)
+                self.assertEqual(vcodec, "h264")
+
     def test_expand_audio_waveform_dimensions(self):
         from custom_nodes.xenodes.utils.audio import expand_audio_waveform
 
