@@ -709,6 +709,42 @@ test("GUI Regression: show_any.js extension registers, executes, and serializes 
 
   const serialized = instance.serialize();
   assert.ok(Array.isArray(serialized?.widgets_values) && serialized.widgets_values.length > 0);
+
+  // Simulate workflow tab switch / output restoration via onNodeOutputsUpdated
+  instance.id = 258;
+  instance.type = "XENodes.ShowAny";
+  instance.comfyClass = "XENodes.ShowAny";
+  env.mockApp.graph._nodes.push(instance);
+
+  assert.equal(typeof ext.onNodeOutputsUpdated, "function", "onNodeOutputsUpdated hook must be defined");
+  ext.onNodeOutputsUpdated({
+    "258": { text: ["j-rock, anisong rock"] },
+  });
+  assert.equal(instance.widgets[0].value, "j-rock, anisong rock");
+
+  // Subgraph locator ID resolution
+  const subNode = new nodeType();
+  subNode.id = 12;
+  subNode.type = "XENodes.ShowAny";
+  subNode.comfyClass = "XENodes.ShowAny";
+  subNode.onNodeCreated();
+  const subUuid = "11111111-2222-3333-4444-555555555555";
+  env.mockApp.graph.subgraphs = new Map([
+    [subUuid, { _nodes: [subNode], getNodeById: (id) => (Number(id) === 12 ? subNode : null) }],
+  ]);
+  ext.onNodeOutputsUpdated({
+    [`${subUuid}:12`]: { text: ["subgraph synced text"] },
+  });
+  assert.equal(subNode.widgets[0].value, "subgraph synced text");
+
+  // Named widget value fallback on configure
+  const namedInstance = new nodeType();
+  namedInstance.onNodeCreated();
+  namedInstance.onConfigure({
+    widgets_values: [],
+    widgets_values_named: { text_preview: "restored from named" },
+  });
+  assert.equal(namedInstance.widgets[0].value, "restored from named");
 });
 
 test("GUI Regression: load_image.js extension registers and chains mode descriptor", async () => {
