@@ -14,6 +14,7 @@ from .nodes.sdr_to_hdr import comfy_entrypoint as sdr_to_hdr_entrypoint
 from .nodes.sdr_to_hdr_using_model import comfy_entrypoint as sdr_to_hdr_using_model_entrypoint
 from .nodes.fast_groups_muter_bypasser import comfy_entrypoint as fast_groups_muter_bypasser_entrypoint
 from .nodes.load_image import comfy_entrypoint as load_image_entrypoint
+from .nodes.seed import comfy_entrypoint as seed_entrypoint
 
 WEB_DIRECTORY = "./web"
 
@@ -44,6 +45,7 @@ async def comfy_entrypoint() -> XENodesExtension:
         await sdr_to_hdr_using_model_entrypoint(),
         await fast_groups_muter_bypasser_entrypoint(),
         await load_image_entrypoint(),
+        await seed_entrypoint(),
     ]
     return XENodesExtension(exts)
 

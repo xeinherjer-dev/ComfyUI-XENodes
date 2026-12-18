@@ -38,6 +38,7 @@ class TestXENodesExtensionIntegration(unittest.TestCase):
             "XENodes.SDRtoHDRUsingModel",
             "XENodes.FastGroupsMuterBypasser",
             "XENodes.LoadImageFromFolder",
+            "XENodes.Seed",
         }
         for eid in expected_ids:
             self.assertIn(eid, node_ids, f"Expected node_id '{eid}' not found in registered nodes.")

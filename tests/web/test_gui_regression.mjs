@@ -52,6 +52,7 @@ function createMockEnvironment() {
     removeEventListener() {},
     apiURL(endpoint) { return endpoint; },
     fetchApi() { return Promise.resolve(new Response("[]")); },
+    async queuePrompt() { return { prompt_id: "mock-prompt-id" }; },
   };
 
   const mockComfyWidgets = {
@@ -997,4 +998,184 @@ test("GUI Regression: progress_bar.js switches Reka UI workflow tabs and focuses
   assert.equal(env.mockApp.extensionManager.workflow.activeWorkflow, wfB, "activeWorkflow must switch to Workflow B");
   assert.equal(centeredNodes[0], nodeInB, "must center on node inside Workflow B rather than stale Workflow A");
   assert.equal(selectedNodes[0], nodeInB, "must select node inside Workflow B");
+});
+
+test("GUI Regression: seed.js updates both widgets_values and widgets_values_named on queuePrompt", async () => {
+  const env = createMockEnvironment();
+  let lastQueuedPayload = null;
+  env.mockApi.queuePrompt = async (_index, payload) => {
+    lastQueuedPayload = payload;
+    return { prompt_id: "seed-test" };
+  };
+
+  await loadScript("seed.js", env);
+  const ext = env.registeredExtensions.find((e) => e.name === "XENodes.Seed");
+  assert.ok(ext, "Extension XENodes.Seed must be registered");
+  await ext.setup?.();
+
+  const nodeType = class extends env.MockLGraphNode {};
+  await ext.beforeRegisterNodeDef(nodeType, { name: "XENodes.Seed" }, env.mockApp);
+
+  const seedNode = new nodeType();
+  seedNode.id = 7;
+  seedNode.type = "XENodes.Seed";
+  seedNode.mode = 0;
+  seedNode.widgets = [
+    { name: "seed", type: "number", value: 0, options: { step: 10 } },
+    { name: "control_after_generate", type: "combo", value: "randomize" },
+  ];
+  seedNode.onNodeCreated();
+
+  assert.equal(seedNode.seedWidget.value, -1, "default seed must be -1");
+  assert.ok(!seedNode.widgets.some((w) => w.name === "control_after_generate"), "control_after_generate must be removed");
+  assert.ok(seedNode._seedDomWidget, "DOM widget must be attached");
+  assert.equal(seedNode._seedDomWidget.name, "xe_seed_controls");
+  assert.equal(seedNode._seedDomWidget.serialize, false, "DOM widget must not serialize");
+
+  const { autoBtn, rollBtn, lastBtn, lastText, applyBadge } = seedNode._seedUI;
+  assert.ok(autoBtn.classList.contains("is-active"), "Auto button must be active when seed is -1");
+  assert.equal(lastBtn.disabled, true, "Last button must start disabled");
+  assert.equal(lastText.textContent, "Last: —");
+  assert.equal(applyBadge.style.display, "none");
+
+  env.mockApp.graph._nodes = [seedNode];
+  env.mockApp.rootGraph = env.mockApp.graph;
+
+  // 1. Randomize (-1) updates output, widgets_values, and widgets_values_named
+  await env.mockApi.queuePrompt(0, {
+    output: { "7": { class_type: "XENodes.Seed", inputs: { seed: -1 } } },
+    workflow: {
+      nodes: [
+        {
+          id: 7,
+          type: "XENodes.Seed",
+          widgets_values: [-1],
+          widgets_values_named: { seed: -1 },
+        },
+      ],
+    },
+  });
+
+  const firstSeed = lastQueuedPayload.output["7"].inputs.seed;
+  assert.equal(typeof firstSeed, "number");
+  assert.ok(firstSeed >= 0 && ![-1, -2, -3].includes(firstSeed));
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values[0], firstSeed);
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values_named.seed, firstSeed);
+  assert.equal(seedNode.seedWidget.value, -1, "UI seed widget must remain -1");
+  assert.equal(seedNode.lastSeed, firstSeed);
+  assert.equal(lastBtn.disabled, false);
+  assert.equal(lastText.textContent, `Last: ${firstSeed}`);
+  assert.equal(applyBadge.style.display, "inline-flex");
+
+  // 2. Increment (-2) and Decrement (-3)
+  seedNode.setSeedValue(-2);
+  assert.equal(autoBtn.classList.contains("is-active"), false);
+  await env.mockApi.queuePrompt(0, {
+    output: { "7": { class_type: "XENodes.Seed", inputs: { seed: -2 } } },
+    workflow: {
+      nodes: [
+        { id: 7, type: "XENodes.Seed", widgets_values: [-2], widgets_values_named: { seed: -2 } },
+      ],
+    },
+  });
+  assert.equal(lastQueuedPayload.output["7"].inputs.seed, firstSeed + 1);
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values[0], firstSeed + 1);
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values_named.seed, firstSeed + 1);
+
+  seedNode.setSeedValue(-3);
+  await env.mockApi.queuePrompt(0, {
+    output: { "7": { class_type: "XENodes.Seed", inputs: { seed: -3 } } },
+    workflow: {
+      nodes: [
+        { id: 7, type: "XENodes.Seed", widgets_values: [-3], widgets_values_named: { seed: -3 } },
+      ],
+    },
+  });
+  assert.equal(lastQueuedPayload.output["7"].inputs.seed, firstSeed);
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values_named.seed, firstSeed);
+
+  // 3. Clicking Last button applies lastSeed and disables button
+  lastBtn.click();
+  assert.equal(seedNode.seedWidget.value, firstSeed);
+  assert.equal(lastBtn.disabled, true);
+  assert.equal(applyBadge.style.display, "none");
+  assert.equal(lastText.textContent, `Last: ${firstSeed}`);
+
+  // 4. Fixed seed passes through and keeps Last button disabled
+  await env.mockApi.queuePrompt(0, {
+    output: { "7": { class_type: "XENodes.Seed", inputs: { seed: firstSeed } } },
+    workflow: {
+      nodes: [
+        { id: 7, type: "XENodes.Seed", widgets_values: [firstSeed], widgets_values_named: { seed: firstSeed } },
+      ],
+    },
+  });
+  assert.equal(lastQueuedPayload.output["7"].inputs.seed, firstSeed);
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values_named.seed, firstSeed);
+  assert.equal(lastBtn.disabled, true);
+
+  // 5. Clicking Auto and Roll buttons updates seedWidget and active state
+  autoBtn.click();
+  assert.equal(seedNode.seedWidget.value, -1);
+  assert.ok(autoBtn.classList.contains("is-active"));
+  assert.equal(lastBtn.disabled, false);
+
+  rollBtn.click();
+  assert.ok(seedNode.seedWidget.value >= 0);
+  assert.equal(autoBtn.classList.contains("is-active"), false);
+
+  // 6. Muted / Bypassed / Linked inputs are skipped
+  seedNode.setSeedValue(-1);
+  seedNode.mode = 2; // NEVER
+  await env.mockApi.queuePrompt(0, {
+    output: { "7": { class_type: "XENodes.Seed", inputs: { seed: -1 } } },
+    workflow: { nodes: [{ id: 7, type: "XENodes.Seed", widgets_values: [-1], widgets_values_named: { seed: -1 } }] },
+  });
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values_named.seed, -1);
+
+  seedNode.mode = 0;
+  await env.mockApi.queuePrompt(0, {
+    output: { "7": { class_type: "XENodes.Seed", inputs: { seed: ["99", 0] } } },
+    workflow: { nodes: [{ id: 7, type: "XENodes.Seed", widgets_values: [-1], widgets_values_named: { seed: -1 } }] },
+  });
+  assert.deepEqual(lastQueuedPayload.output["7"].inputs.seed, ["99", 0]);
+  assert.equal(lastQueuedPayload.workflow.nodes[0].widgets_values_named.seed, -1);
+
+  // 7. Subgraph Seed node (10:3) updates widgets_values and widgets_values_named
+  const subSeedNode = new nodeType();
+  subSeedNode.id = 3;
+  subSeedNode.type = "XENodes.Seed";
+  subSeedNode.mode = 0;
+  subSeedNode.widgets = [{ name: "seed", type: "number", value: 0, options: { step: 10 } }];
+  subSeedNode.onNodeCreated();
+
+  const sgContainer = {
+    id: 10,
+    type: "sg-uuid-seed",
+    subgraph: { _nodes: [subSeedNode] },
+  };
+  env.mockApp.graph._nodes = [sgContainer];
+
+  await env.mockApi.queuePrompt(0, {
+    output: { "10:3": { class_type: "XENodes.Seed", inputs: { seed: -1 } } },
+    workflow: {
+      nodes: [{ id: 10, type: "sg-uuid-seed" }],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-uuid-seed",
+            nodes: [
+              { id: 3, type: "XENodes.Seed", widgets_values: [-1], widgets_values_named: { seed: -1 } },
+            ],
+          },
+        ],
+      },
+    },
+  });
+
+  const subSeed = lastQueuedPayload.output["10:3"].inputs.seed;
+  const wfSubNode = lastQueuedPayload.workflow.definitions.subgraphs[0].nodes[0];
+  assert.ok(subSeed >= 0);
+  assert.equal(wfSubNode.widgets_values[0], subSeed);
+  assert.equal(wfSubNode.widgets_values_named.seed, subSeed);
 });
