@@ -6,6 +6,7 @@ const NODE_NAME = "XENodes.Seed";
 const STYLE_ID = "xe-seed-style";
 const DOM_WIDGET_HEIGHT = 64;
 const MIN_NODE_WIDTH = 175;
+const DEFAULT_NODE_WIDTH = 220;
 
 const SPECIAL_SEED_RANDOM = -1;
 const SPECIAL_SEED_INCREMENT = -2;
@@ -468,7 +469,8 @@ app.registerExtension({
                 return [MIN_NODE_WIDTH, computed[1]];
             };
             if (this.setSize) {
-                this.setSize(this.computeSize());
+                const size = this.computeSize();
+                this.setSize([DEFAULT_NODE_WIDTH, size[1]]);
             }
 
             this.syncSeedUI();
