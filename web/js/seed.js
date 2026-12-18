@@ -86,43 +86,41 @@ function ensureSeedStyles() {
             background: rgba(74, 144, 226, 0.34);
         }
         .xe-seed-last-btn {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            justify-content: space-between;
+            justify-content: center;
             gap: 5px;
             width: 100%;
             height: 19px;
             padding: 0 6px;
             border-radius: 4px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            background: rgba(20, 20, 22, 0.55);
-            color: #cfd6e0;
+            border: 1px solid rgba(74, 144, 226, 0.35);
+            background: rgba(74, 144, 226, 0.1);
+            color: #d8e6f8;
             font-size: 10.5px;
             cursor: pointer;
             outline: none;
-            transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+            transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
             user-select: none;
             box-sizing: border-box;
             min-width: 0;
             overflow: hidden;
         }
         .xe-seed-last-btn:hover:not(:disabled) {
-            background: rgba(74, 144, 226, 0.16);
-            border-color: rgba(74, 144, 226, 0.65);
+            background: rgba(74, 144, 226, 0.22);
+            border-color: #4A90E2;
             color: #ffffff;
         }
         .xe-seed-last-btn:disabled,
         .xe-seed-last-btn.is-disabled {
             opacity: 0.45;
             cursor: default;
+            border-color: rgba(255, 255, 255, 0.08);
+            background: rgba(20, 20, 22, 0.55);
             color: #8b94a2;
         }
-        .xe-seed-last-main {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            min-width: 0;
-            overflow: hidden;
+        .xe-seed-last-btn:not(:disabled) .xe-seed-icon {
+            color: #7cb8ff;
         }
         .xe-seed-last-text {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -130,18 +128,6 @@ function ensureSeedStyles() {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-        }
-        .xe-seed-apply-badge {
-            flex-shrink: 0;
-            padding: 0 4px;
-            border-radius: 3px;
-            background: rgba(74, 144, 226, 0.22);
-            border: 1px solid rgba(74, 144, 226, 0.55);
-            color: #8ec5ff;
-            font-size: 9px;
-            font-weight: 600;
-            letter-spacing: 0.02em;
-            line-height: 1.25;
         }
         .xe-seed-icon {
             width: 11px;
@@ -371,21 +357,11 @@ function createSeedDomControls(node) {
     lastBtn.title = "Apply the last queued seed";
     lastBtn.disabled = true;
 
-    const lastMain = document.createElement("span");
-    lastMain.className = "xe-seed-last-main";
     const lastText = document.createElement("span");
     lastText.className = "xe-seed-last-text";
-    lastText.textContent = "Last: —";
-    lastMain.appendChild(createHistoryIcon());
-    lastMain.appendChild(lastText);
-
-    const applyBadge = document.createElement("span");
-    applyBadge.className = "xe-seed-apply-badge";
-    applyBadge.textContent = "Apply";
-    applyBadge.style.display = "none";
-
-    lastBtn.appendChild(lastMain);
-    lastBtn.appendChild(applyBadge);
+    lastText.textContent = "—";
+    lastBtn.appendChild(createHistoryIcon());
+    lastBtn.appendChild(lastText);
     lastBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -397,7 +373,7 @@ function createSeedDomControls(node) {
     container.appendChild(actionsRow);
     container.appendChild(lastBtn);
 
-    return { container, autoBtn, rollBtn, lastBtn, lastText, applyBadge };
+    return { container, autoBtn, rollBtn, lastBtn, lastText };
 }
 
 app.registerExtension({
@@ -532,7 +508,7 @@ app.registerExtension({
 
         nodeType.prototype.syncSeedUI = function () {
             if (!this._seedUI) return;
-            const { autoBtn, lastBtn, lastText, applyBadge } = this._seedUI;
+            const { autoBtn, lastBtn, lastText } = this._seedUI;
             const currentVal = Number(this.seedWidget?.value);
             const isAuto = currentVal === SPECIAL_SEED_RANDOM;
 
@@ -540,10 +516,9 @@ app.registerExtension({
 
             const hasLast = this.lastSeed != null;
             const canApplyLast = hasLast && this.lastSeed != currentVal;
-            lastText.textContent = hasLast ? `Last: ${this.lastSeed}` : "Last: —";
+            lastText.textContent = hasLast ? String(this.lastSeed) : "—";
             lastBtn.disabled = !canApplyLast;
             lastBtn.classList.toggle("is-disabled", !canApplyLast);
-            applyBadge.style.display = canApplyLast ? "inline-flex" : "none";
         };
 
         nodeType.prototype.handleAction = async function (action) {

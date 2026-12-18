@@ -1032,11 +1032,10 @@ test("GUI Regression: seed.js updates both widgets_values and widgets_values_nam
   assert.equal(seedNode._seedDomWidget.name, "xe_seed_controls");
   assert.equal(seedNode._seedDomWidget.serialize, false, "DOM widget must not serialize");
 
-  const { autoBtn, rollBtn, lastBtn, lastText, applyBadge } = seedNode._seedUI;
+  const { autoBtn, rollBtn, lastBtn, lastText } = seedNode._seedUI;
   assert.ok(autoBtn.classList.contains("is-active"), "Auto button must be active when seed is -1");
   assert.equal(lastBtn.disabled, true, "Last button must start disabled");
-  assert.equal(lastText.textContent, "Last: —");
-  assert.equal(applyBadge.style.display, "none");
+  assert.equal(lastText.textContent, "—");
 
   env.mockApp.graph._nodes = [seedNode];
   env.mockApp.rootGraph = env.mockApp.graph;
@@ -1064,8 +1063,7 @@ test("GUI Regression: seed.js updates both widgets_values and widgets_values_nam
   assert.equal(seedNode.seedWidget.value, -1, "UI seed widget must remain -1");
   assert.equal(seedNode.lastSeed, firstSeed);
   assert.equal(lastBtn.disabled, false);
-  assert.equal(lastText.textContent, `Last: ${firstSeed}`);
-  assert.equal(applyBadge.style.display, "inline-flex");
+  assert.equal(lastText.textContent, String(firstSeed));
 
   // 2. Increment (-2) and Decrement (-3)
   seedNode.setSeedValue(-2);
@@ -1098,8 +1096,7 @@ test("GUI Regression: seed.js updates both widgets_values and widgets_values_nam
   lastBtn.click();
   assert.equal(seedNode.seedWidget.value, firstSeed);
   assert.equal(lastBtn.disabled, true);
-  assert.equal(applyBadge.style.display, "none");
-  assert.equal(lastText.textContent, `Last: ${firstSeed}`);
+  assert.equal(lastText.textContent, String(firstSeed));
 
   // 4. Fixed seed passes through and keeps Last button disabled
   await env.mockApi.queuePrompt(0, {
